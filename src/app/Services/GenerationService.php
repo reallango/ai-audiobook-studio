@@ -39,7 +39,7 @@ final class GenerationService
         [$project, $voice, $speed] = $this->settings($projectId, $logicalId);
         $chapter = (new NarrationService())->chapter($projectId, $logicalId);
         if ($chapter['status'] !== 'approved') throw new InvalidArgumentException('Approve the chapter before generating audio.');
-        $wanted = Segmenter::split($chapter['text'], (int) config('tts.segment_max_chars', Segmenter::DEFAULT_MAX_CHARS));
+        $wanted = $this->wanted($project, (string) $chapter['text']);
         if ($wanted === []) throw new InvalidArgumentException('This chapter has no narration text.');
 
         $db = $this->db();
@@ -201,8 +201,8 @@ final class GenerationService
             $job = $jobs[$id] ?? null;
             $info = ['state' => 'n/a', 'voice' => $voice, 'speed' => $speed, 'custom' => isset($overrides[$id]), 'done' => $done, 'total' => count($rows), 'duration_ms' => isset($audio[$id]) ? (int) $audio[$id]['duration_ms'] : null];
             if ($row['status'] === 'approved') {
-                $wanted = array_map(static fn (array $w): string => hash('sha256', $w['text']), Segmenter::split((string) $row['text'], (int) config('tts.segment_max_chars', Segmenter::DEFAULT_MAX_CHARS)));
-                $have = array_map(static fn (array $r): string => (string) $r['text_sha256'], $rows);
+                $wanted = array_map(static fn (array $w): string => hash('sha256', $w['text']) . '|' . $w['gap_ms'], $this->wanted($project, (string) $row['text']));
+                $have = array_map(static fn (array $r): string => $r['text_sha256'] . '|' . (int) $r['gap_ms'], $rows);
                 $settingsOk = count(array_filter($rows, static fn (array $r): bool => $r['voice'] !== $voice || abs((float) $r['speed'] - $speed) > 0.0001)) === 0;
                 $upToDate = $wanted === $have && $settingsOk;
                 if ($job && in_array($job['status'], ['QUEUED', 'RUNNING'], true)) $info['state'] = 'working';
@@ -254,9 +254,9 @@ final class GenerationService
         $chapter = (new NarrationService())->chapter($projectId, $logicalId);
         $rows = $this->segments($logicalId);
 
-        $wanted = $chapter['status'] === 'approved' ? Segmenter::split($chapter['text'], (int) config('tts.segment_max_chars', Segmenter::DEFAULT_MAX_CHARS)) : [];
-        $current = array_map(static fn (array $w): string => hash('sha256', $w['text']), $wanted);
-        $have = array_map(static fn (array $r): string => (string) $r['text_sha256'], $rows);
+        $wanted = $chapter['status'] === 'approved' ? $this->wanted($project, (string) $chapter['text']) : [];
+        $current = array_map(static fn (array $w): string => hash('sha256', $w['text']) . '|' . $w['gap_ms'], $wanted);
+        $have = array_map(static fn (array $r): string => $r['text_sha256'] . '|' . (int) $r['gap_ms'], $rows);
         $settingsMatch = count(array_filter($rows, fn (array $r): bool => $r['voice'] !== $voice || abs((float) $r['speed'] - $speed) > 0.0001)) === 0;
 
         $audio = $this->db()->prepare('SELECT * FROM chapter_audio WHERE logical_section_id=:l');
@@ -370,6 +370,17 @@ final class GenerationService
     private function synthesize(string $text, string $voice, float $speed): string
     {
         return $this->synth !== null ? ($this->synth)($text, $voice, $speed) : (new KokoroClient())->speech($text, $voice, $speed);
+    }
+
+    /**
+     * The segments a chapter's text should become, with this book's gaps. Each is compared with what was made by its
+     * text and the silence after it, so changing only a gap re-joins the audio without voicing anything again.
+     * @param array<string,mixed> $project
+     * @return array<int,array{text:string,gap_ms:int}>
+     */
+    private function wanted(array $project, string $text): array
+    {
+        return Segmenter::split($text, (int) config('tts.segment_max_chars', Segmenter::DEFAULT_MAX_CHARS), Segmenter::gapsFor($project));
     }
 
     private function key(string $sha, string $voice, float $speed): string

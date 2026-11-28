@@ -18,25 +18,95 @@ final class Segmenter
         'cdr', 'ens', 'rev', 'hon', 'mt', 'no', 'fig', 'approx', 'inc', 'ltd', 'co',
     ];
 
-    /** @return array<int,array{text:string,gap_ms:int}> */
-    public static function split(string $text, int $maxChars = self::DEFAULT_MAX_CHARS): array
+    /** A pause written into the text or a rule: [pause 2s], [pause 1.5 s], [pause 500ms], [pause: 2]. A bare number is seconds. */
+    public const PAUSE = '/\[\s*pause\s*:?\s*(\d+(?:\.\d+)?)\s*(ms|s|secs?|seconds?)?\s*\]/iu';
+    public const MAX_PAUSE_MS = 30000;
+    public const MAX_GAP_MS = 10000;
+
+    /** The pause a PAUSE match asks for, in milliseconds. @param array<int,string> $m */
+    public static function pauseMs(array $m): int
+    {
+        $n = (float) $m[1];
+        $ms = strtolower($m[2] ?? '') === 'ms' ? $n : $n * 1000;
+        return (int) min(self::MAX_PAUSE_MS, max(0, round($ms)));
+    }
+
+    /** The text with its pause markers taken out (for anything that only reads the words). */
+    public static function withoutPauses(string $text): string
+    {
+        return trim((string) preg_replace('/[ \t]{2,}/u', ' ', (string) preg_replace(self::PAUSE, ' ', $text)));
+    }
+
+    /** The gaps a book uses, from its settings, with the defaults for anything unset. @param array<string,mixed> $project */
+    public static function gapsFor(array $project): array
+    {
+        $pick = static fn (string $key, int $default): int => isset($project[$key]) && is_numeric($project[$key]) ? max(0, min(self::MAX_GAP_MS, (int) $project[$key])) : $default;
+        return ['paragraph' => $pick('gap_paragraph_ms', self::GAP_PARAGRAPH_MS), 'sentence' => $pick('gap_sentence_ms', self::GAP_SENTENCE_MS), 'scene' => $pick('gap_scene_ms', self::GAP_SCENE_MS)];
+    }
+
+    /**
+     * Splits narration into segments, each with the silence that follows it: a paragraph gap after each paragraph, a
+     * sentence gap where a long paragraph is cut, a scene gap at a break with nothing to say ("* * *"), and exactly the
+     * asked time at a pause marker. A marker replaces the gap that would be there; markers in a row add up.
+     * @param array{paragraph?:int,sentence?:int,scene?:int} $gaps milliseconds; the defaults for any left out
+     * @return array<int,array{text:string,gap_ms:int}>
+     */
+    public static function split(string $text, int $maxChars = self::DEFAULT_MAX_CHARS, array $gaps = []): array
     {
         $maxChars = max(100, $maxChars);
+        $gap = ['paragraph' => $gaps['paragraph'] ?? self::GAP_PARAGRAPH_MS, 'sentence' => $gaps['sentence'] ?? self::GAP_SENTENCE_MS, 'scene' => $gaps['scene'] ?? self::GAP_SCENE_MS];
         $segments = [];
+        $pinned = [];                       // segments whose gap was set by a marker, which a later default does not replace
+        $speakable = static fn (string $s): bool => (bool) preg_match('/[\p{L}\p{N}]/u', $s);
         foreach (preg_split('/\n\s*\n/u', trim($text)) ?: [] as $paragraph) {
             $paragraph = trim((string) preg_replace('/\s+/u', ' ', $paragraph));
             if ($paragraph === '') continue;
-            // Nothing to say ("* * *", "---", ornaments): Kokoro rejects it, so it becomes a longer pause after the previous text.
-            if (!preg_match('/[\p{L}\p{N}]/u', $paragraph)) {
-                if ($segments !== []) $segments[array_key_last($segments)]['gap_ms'] = self::GAP_SCENE_MS;
-                continue;
+            foreach (self::byPauses($paragraph) as [$chunk, $pause]) {
+                if (!$speakable($chunk)) {
+                    if ($segments === []) continue;                     // nothing before it to pause after
+                    $last = array_key_last($segments);
+                    if ($pause !== null) {
+                        $segments[$last]['gap_ms'] = isset($pinned[$last]) ? min(self::MAX_PAUSE_MS, $segments[$last]['gap_ms'] + $pause) : $pause;
+                        $pinned[$last] = true;
+                    } elseif ($chunk !== '' && !isset($pinned[$last])) {
+                        // Nothing to say ("* * *", "---", ornaments): Kokoro rejects it, so it becomes a longer pause after the previous text.
+                        $segments[$last]['gap_ms'] = $gap['scene'];
+                    }
+                    continue;
+                }
+                $pieces = mb_strlen($chunk) <= $maxChars ? [$chunk] : self::pack(self::sentences($chunk), $maxChars);
+                foreach ($pieces as $i => $piece) {
+                    $segments[] = ['text' => $piece, 'gap_ms' => $gap['sentence']];
+                    if ($i === array_key_last($pieces) && $pause !== null) {
+                        $segments[array_key_last($segments)]['gap_ms'] = $pause;
+                        $pinned[array_key_last($segments)] = true;
+                    }
+                }
             }
-            $pieces = mb_strlen($paragraph) <= $maxChars ? [$paragraph] : self::pack(self::sentences($paragraph), $maxChars);
-            foreach ($pieces as $i => $piece) {
-                $segments[] = ['text' => $piece, 'gap_ms' => $i === array_key_last($pieces) ? self::GAP_PARAGRAPH_MS : self::GAP_SENTENCE_MS];
+            // the end of the paragraph: its last segment gets the paragraph gap, unless a marker already set it
+            if ($segments !== [] && !isset($pinned[array_key_last($segments)])) {
+                $last = array_key_last($segments);
+                if ($segments[$last]['gap_ms'] === $gap['sentence']) $segments[$last]['gap_ms'] = $gap['paragraph'];
             }
         }
         return $segments;
+    }
+
+    /**
+     * A paragraph cut at its pause markers: [text before, the pause after it in ms or null]. The last piece has null.
+     * @return list<array{0:string,1:?int}>
+     */
+    private static function byPauses(string $paragraph): array
+    {
+        if (!preg_match_all(self::PAUSE, $paragraph, $all, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) return [[$paragraph, null]];
+        $out = [];
+        $at = 0;
+        foreach ($all as $m) {
+            $out[] = [trim(substr($paragraph, $at, $m[0][1] - $at)), self::pauseMs([$m[0][0], $m[1][0], $m[2][0] ?? ''])];
+            $at = $m[0][1] + strlen($m[0][0]);
+        }
+        $out[] = [trim(substr($paragraph, $at)), null];
+        return $out;
     }
 
     /** @return string[] sentences, with abbreviations and initials kept inside their sentence */

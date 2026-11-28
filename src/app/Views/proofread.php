@@ -41,10 +41,16 @@ $counts = $audio['counts'] ?? ['total' => 0, 'done' => 0, 'failed' => 0];
 $chapterAudio = $audio['chapter_audio'] ?? null;
 $jobActive = $job && in_array($job['status'], ['QUEUED', 'RUNNING'], true);
 
-$renderPieces = static function (array $item): string {
+// [pause 2s] in the narration shows as a small "pause 2 s" label (text only, never inside an attribute)
+$pauseChips = static fn (string $escaped): string => (string) preg_replace_callback(\App\Services\Segmenter::PAUSE, static function (array $m): string {
+    $ms = \App\Services\Segmenter::pauseMs($m);
+    $shown = $ms % 1000 === 0 ? ($ms / 1000) . ' s' : rtrim(rtrim(number_format($ms / 1000, 2, '.', ''), '0'), '.') . ' s';
+    return '<span class="pause-chip" title="A pause of ' . $shown . ' here">pause ' . $shown . '</span>';
+}, $escaped);
+$renderPieces = static function (array $item) use ($pauseChips): string {
     $html = '';
     foreach ($item['pieces'] as $p) {
-        if ($p['kind'] === 'plain') { $html .= e((string) $p['out']); continue; }
+        if ($p['kind'] === 'plain') { $html .= $pauseChips(e((string) $p['out'])); continue; }
         $label = $p['kind'] === 'rule' ? ($p['label'] !== '' ? $p['label'] : 'Rule') : ($p['kind'] === 'caps' ? 'ALL-CAPS word' : 'Your edit');
         $layer = $p['kind'] === 'rule' && $p['scope'] !== '' ? $p['scope'] . '|' . $p['scope_ref'] : '';
         $title = (string) $p['src'] . ' → ' . ((string) $p['out'] === '' ? '(removed)' : (string) $p['out']) . ' · ' . $label;
@@ -55,7 +61,7 @@ $renderPieces = static function (array $item): string {
             $title = (string) $p['src'] . ' → sounds /' . $mk[2] . '/' . ' · ' . $label;
         }
         $html .= '<mark class="chg ' . e((string) $p['kind']) . ((string) $p['out'] === '' ? ' removed' : '') . '" tabindex="0" data-kind="' . e((string) $p['kind']) . '" data-src="' . e((string) $p['src'])
-            . '" data-out="' . e((string) $p['out']) . '" data-layer="' . e($layer) . '" data-label="' . e($label) . '" title="' . e($title) . '">' . $inner . '</mark>';
+            . '" data-out="' . e((string) $p['out']) . '" data-layer="' . e($layer) . '" data-label="' . e($label) . '" title="' . e($title) . '">' . $pauseChips($inner) . '</mark>';
     }
     return $html;
 };

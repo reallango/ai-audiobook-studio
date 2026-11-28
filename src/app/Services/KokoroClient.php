@@ -21,13 +21,45 @@ final class KokoroClient
         return $speed >= 0.5 && $speed <= 2.0;
     }
 
-    /** Returns WAV bytes for the text. */
+    /**
+     * Returns WAV bytes for the text. Pause markers ([pause 2s]) are not read out: the pieces between them are voiced
+     * separately and joined with that much silence, the same way the chapter audio is made.
+     */
     public function speech(string $text, string $voice, float $speed): string
     {
         $text = trim($text);
         if ($text === '') throw new InvalidArgumentException('Enter some text to speak.');
         if (!self::validVoice($voice)) throw new InvalidArgumentException('That voice name is not valid.');
         if (!self::validSpeed($speed)) throw new InvalidArgumentException('Speed must be between 0.5 and 2.0.');
+        if (preg_match(Segmenter::PAUSE, $text)) return $this->withPauses($text, $voice, $speed);
+        return $this->say($text, $voice, $speed);
+    }
+
+    private function withPauses(string $text, string $voice, float $speed): string
+    {
+        $pieces = Segmenter::split($text, self::MAX_PREVIEW_CHARS);
+        if ($pieces === []) throw new InvalidArgumentException('There is nothing to say, only pauses.');
+        if (count($pieces) === 1) return $this->say($pieces[0]['text'], $voice, $speed);
+        $dir = sys_get_temp_dir();
+        $files = [];
+        try {
+            foreach ($pieces as $n => $piece) {
+                $path = tempnam($dir, 'kp');
+                if ($path === false || file_put_contents($path, $this->say($piece['text'], $voice, $speed)) === false) throw new RuntimeException('Cannot write the preview audio.');
+                $files[] = ['path' => $path, 'gap_ms' => $piece['gap_ms']];
+            }
+            $out = tempnam($dir, 'kj');
+            if ($out === false) throw new RuntimeException('Cannot write the preview audio.');
+            $files[] = ['path' => $out, 'gap_ms' => 0, 'out' => true];
+            WavFile::join(array_values(array_filter($files, static fn (array $f): bool => empty($f['out']))), $out);
+            return (string) file_get_contents($out);
+        } finally {
+            foreach ($files as $f) @unlink($f['path']);
+        }
+    }
+
+    private function say(string $text, string $voice, float $speed): string
+    {
 
         $url = (string) config('tts.kokoro_url');
         $key = (string) config('tts.kokoro_api_key');

@@ -47,6 +47,27 @@ check('scene breaks are not segments but lengthen the pause before them', [array
 check('a leading ornament is ignored', array_column(Segmenter::split("* * *\n\nText."), 'text'), ['Text.']);
 check('digits alone are speakable', array_column(Segmenter::split('1984'), 'text'), ['1984']);
 
+// book settings for the gaps
+$s = Segmenter::split("One.\n\nTwo.\n\n* * *\n\nThree.", 900, ['paragraph' => 1200, 'scene' => 3000]);
+check('a book can set its paragraph and scene gaps', array_column($s, 'gap_ms'), [1200, 3000, 1200]);
+check('gaps come from the book, with defaults for any unset', [Segmenter::gapsFor(['gap_paragraph_ms' => 500]), Segmenter::gapsFor(['gap_scene_ms' => 99999])['scene']],
+    [['paragraph' => 500, 'sentence' => Segmenter::GAP_SENTENCE_MS, 'scene' => Segmenter::GAP_SCENE_MS], Segmenter::MAX_GAP_MS]);
+
+// pause markers, typed into the text or put there by a rule
+$s = Segmenter::split('He waited. [pause 2s] Then he spoke.');
+check('a marker cuts the paragraph and sets exactly that pause', [array_column($s, 'text'), array_column($s, 'gap_ms')], [['He waited.', 'Then he spoke.'], [2000, Segmenter::GAP_PARAGRAPH_MS]]);
+$s = Segmenter::split("End of the scene. [pause 3s]\n\nNext scene.");
+check('a marker at the end of a paragraph replaces its gap', array_column($s, 'gap_ms'), [3000, Segmenter::GAP_PARAGRAPH_MS]);
+$s = Segmenter::split("First.\n\n[pause 1.5s]\n\nSecond.");
+check('a marker on its own line sets the pause before the next paragraph', [array_column($s, 'text'), array_column($s, 'gap_ms')], [['First.', 'Second.'], [1500, Segmenter::GAP_PARAGRAPH_MS]]);
+check('markers in a row add up', array_column(Segmenter::split('A. [pause 1s] [pause 500ms] B.'), 'gap_ms'), [1500, Segmenter::GAP_PARAGRAPH_MS]);
+check('a scene break after a marker keeps the marker', array_column(Segmenter::split("A. [pause 1s]\n\n* * *\n\nB."), 'gap_ms'), [1000, Segmenter::GAP_PARAGRAPH_MS]);
+check('the forms people write', array_map(static fn (string $t): int => Segmenter::split("x $t y")[0]['gap_ms'], ['[pause 2s]', '[Pause 2 seconds]', '[pause: 750ms]', '[pause 1.25]', '[ pause 2 sec ]']), [2000, 2000, 750, 1250, 2000]);
+check('a pause is capped', Segmenter::split('x [pause 999s] y')[0]['gap_ms'], Segmenter::MAX_PAUSE_MS);
+check('a marker before any words is ignored', array_column(Segmenter::split('[pause 2s] Hello.'), 'text'), ['Hello.']);
+check('the words without the markers', Segmenter::withoutPauses('He waited. [pause 2s] Then  he spoke. [pause 1s]'), 'He waited. Then he spoke.');
+check('other brackets are left alone', array_column(Segmenter::split('[Opaka](/Opɑkɑ/) smiled [sic].'), 'text'), ['[Opaka](/Opɑkɑ/) smiled [sic].']);
+
 // ----- wav -----
 function makeWav(string $path, array $samples, bool $streamedHeader = false): void
 {

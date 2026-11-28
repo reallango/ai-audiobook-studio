@@ -75,6 +75,14 @@ require APP_ROOT . '/app/Views/layout-top.php';
           <span class="quiet" style="font-weight: 400">0.5 to 2.0; 1.0 is normal.</span></label>
         <label style="display: grid; gap: 4px; font-weight: 600; font-size: 14px">Audio quality <select data-setting="bitrate" <?= $archived ? 'disabled' : '' ?>><?php foreach (\App\Services\AudioEncoder::BITRATES as $kbps => $label): ?><option value="<?= (int) $kbps ?>" <?= $bitrateValue === $kbps ? 'selected' : '' ?>><?= (int) $kbps ?> kbps mono, <?= e(strtolower($label)) ?></option><?php endforeach; ?></select></label>
         <label style="display: grid; gap: 4px; font-weight: 600; font-size: 14px">Voice service <input data-setting="provider" value="<?= e($providerValue) ?>" maxlength="100" required <?= $archived ? 'disabled' : '' ?>></label>
+        <?php $gaps = \App\Services\Segmenter::gapsFor($project); $sec = static fn (int $ms): string => rtrim(rtrim(number_format($ms / 1000, 2, '.', ''), '0'), '.'); ?>
+        <fieldset style="grid-column: 1 / -1; border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px">
+          <legend style="font-weight: 600; font-size: 14px; margin-bottom: 4px">Pauses, in seconds</legend>
+          <label style="display: grid; gap: 4px; font-size: 14px">After a paragraph <input data-setting="gap_paragraph" type="number" min="0" max="10" step="0.05" value="<?= e($sec($gaps['paragraph'])) ?>" required <?= $archived ? 'disabled' : '' ?>></label>
+          <label style="display: grid; gap: 4px; font-size: 14px">At a scene break (* * *) <input data-setting="gap_scene" type="number" min="0" max="10" step="0.05" value="<?= e($sec($gaps['scene'])) ?>" required <?= $archived ? 'disabled' : '' ?>></label>
+          <label style="display: grid; gap: 4px; font-size: 14px">Where a long paragraph is split <input data-setting="gap_sentence" type="number" min="0" max="10" step="0.05" value="<?= e($sec($gaps['sentence'])) ?>" required <?= $archived ? 'disabled' : '' ?>></label>
+          <p class="quiet" style="grid-column: 1 / -1; margin: 0; font-size: 13px">For a pause anywhere else, write <code>[pause 2s]</code> in a paragraph (Edit text) or in a rule's replacement; <code>[pause 500ms]</code> works too. It replaces the pause that would be there. Changing pauses only re-joins the audio: nothing is voiced again.</p>
+        </fieldset>
         <label style="grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; font-size: 14px"><input type="checkbox" data-setting="normalize_caps" <?= $capsValue ? 'checked' : '' ?> <?= $archived ? 'disabled' : '' ?>> Read ALL-CAPS words as normal words (STARBASE as Starbase). A rule always wins.</label>
         <?php if (!$archived): ?><div style="grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; justify-content: flex-end"><span class="quiet" data-settings-state>All changes saved</span><button type="button" data-save-settings disabled>Save settings</button></div><?php endif; ?>
       </form>
@@ -94,7 +102,7 @@ require APP_ROOT . '/app/Views/layout-top.php';
         <label style="display: flex; gap: 10px; align-items: center; font-size: 14px"><input type="checkbox" name="enabled" value="1" <?= $introOn ? 'checked' : '' ?> <?= $archived ? 'disabled' : '' ?>> Start the audiobook with this spoken title</label>
         <label style="display: grid; gap: 4px; font-weight: 600; font-size: 14px">What is read
           <textarea name="text" rows="4" maxlength="<?= \App\Services\IntroService::MAX_CHARS ?>" style="font-family: var(--serif); font-size: 16px; line-height: 1.55" <?= $archived ? 'disabled' : '' ?>><?= e($introText) ?></textarea>
-          <span class="quiet" style="font-weight: 400">The standard text follows the book's title, author and voice when they change. Edited text stays as you wrote it. The book's pronunciation rules apply.</span></label>
+          <span class="quiet" style="font-weight: 400">The standard text follows the book's title, author and voice when they change. Edited text stays as you wrote it. The book's pronunciation rules apply. Each line is followed by the paragraph pause above; write <code>[pause 2s]</code> for a different pause anywhere.</span></label>
         <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
           <?php if (!$archived): ?><button type="submit">Save</button><?php endif; ?>
           <button type="button" class="btn-outline" data-intro-hear data-endpoint="<?= e(base_url('voice-preview')) ?>" data-token="<?= e(Csrf::token()) ?>"

@@ -204,6 +204,13 @@ $refused = '';
 try { $svc->save('set', 'ord', '(oops', 'x', false, true, '', 'regex', (int) $editRule['id']); } catch (InvalidArgumentException $e) { $refused = $e->getMessage(); }
 check('an edited pattern is validated too', str_starts_with($refused, 'This is not a valid pattern'), true);
 
+// a rule can put a pause in: here a regex rule turns "* * *" into a 3 second pause, and a word rule adds one after a word
+$svc->save('project', 'p2', '\*\s*\*\s*\*', '[pause 3s]', false, false, '', 'regex');
+$svc->save('project', 'p2', 'Meanwhile', 'Meanwhile [pause 1s]');
+$text = $svc->apply("The end.\n\n* * *\n\nMeanwhile, elsewhere.", $svc->effective('p2', null))['text'];
+$segs = \App\Services\Segmenter::split($text);
+check('a rule can insert a pause marker', [array_column($segs, 'text'), array_column($segs, 'gap_ms')], [['The end.', 'Meanwhile', ', elsewhere.'], [3000, 1000, \App\Services\Segmenter::GAP_PARAGRAPH_MS]]);
+
 @unlink($db);
 echo $failures === 0 ? "\nall passed\n" : "\n$failures failed\n";
 exit($failures === 0 ? 0 : 1);

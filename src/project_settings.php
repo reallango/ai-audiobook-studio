@@ -64,6 +64,19 @@ try {
         throw new InvalidArgumentException('Voice must look like am_michael, or a blend such as af_bella+af_sky.');
     }
 
+    // silences between parts, typed in seconds; a field left out keeps the book's current value
+    $gapMs = static function (string $field, string $column) use ($payload, $project): int {
+        if (!array_key_exists($field, $payload)) return (int) ($project[$column] ?? 0);
+        $seconds = $payload[$field];
+        if (!is_numeric($seconds) || (float) $seconds < 0 || (float) $seconds * 1000 > \App\Services\Segmenter::MAX_GAP_MS) {
+            throw new InvalidArgumentException('Pauses must be between 0 and ' . intdiv(\App\Services\Segmenter::MAX_GAP_MS, 1000) . ' seconds.');
+        }
+        return (int) round((float) $seconds * 1000);
+    };
+    $gapParagraph = $gapMs('gap_paragraph', 'gap_paragraph_ms');
+    $gapSentence = $gapMs('gap_sentence', 'gap_sentence_ms');
+    $gapScene = $gapMs('gap_scene', 'gap_scene_ms');
+
     $statement = Database::connection()->prepare(
         'UPDATE projects
          SET active_provider_profile_id=:provider,
@@ -71,6 +84,9 @@ try {
              audio_bitrate_kbps=:bitrate,
              tts_speed=:speed,
              normalize_caps=:caps,
+             gap_paragraph_ms=:gp,
+             gap_sentence_ms=:gs,
+             gap_scene_ms=:gc,
              updated_at=CURRENT_TIMESTAMP
          WHERE id=:id'
     );
@@ -80,6 +96,9 @@ try {
         'bitrate' => $bitrate,
         'speed' => $speed,
         'caps' => $normalizeCaps,
+        'gp' => $gapParagraph,
+        'gs' => $gapSentence,
+        'gc' => $gapScene,
         'id' => $projectId,
     ]);
 

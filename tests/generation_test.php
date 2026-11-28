@@ -108,6 +108,37 @@ check('chapter audio is stale until reassembled', $gen->status('p', 'L')['audio_
 $gen->assemble('p', 'L');
 check('reassembled', $gen->status('p', 'L')['audio_stale'], false);
 
+// pauses: a book's paragraph gap, and a pause typed into a paragraph
+$pdo->exec('UPDATE projects SET gap_paragraph_ms=1500');
+check('changing the paragraph pause marks the chapter out of date', $gen->status('p', 'L')['needs_prepare'], true);
+$calls = [];
+$prep = $gen->prepare('p', 'L');
+while ($gen->generateNext('p', 'L')['segment'] !== null) {
+}
+$st = $gen->status('p', 'L');
+$res = $gen->assemble('p', 'L');
+$speech = array_sum(array_map(fn ($s) => strlen($s['text']) * 10, $st['segments']));
+check('but nothing is voiced again: the audio is re-joined with the new pauses', [$prep['reused'], count($calls), $res['duration_ms']], [6, 0, (int) round($speech + 5 * 1500)]);
+$narr->setOverride('p', 'L', 'b2', 'Before the pause. [pause 3s] After the pause.');
+$narr->approve('p', 'L');
+$gen->prepare('p', 'L');
+while ($gen->generateNext('p', 'L')['segment'] !== null) {
+}
+check('the marker is not read out', count(array_filter($calls, fn ($c) => str_contains($c, 'pause 3') || str_contains($c, '['))), 0);
+$st = $gen->status('p', 'L');
+$res = $gen->assemble('p', 'L');
+$speech = array_sum(array_map(fn ($s) => strlen($s['text']) * 10, $st['segments']));
+check('the paragraph is split at the marker, with exactly that pause', [count($st['segments']), in_array(3000, array_map('intval', array_column($st['segments'], 'gap_ms')), true), $res['duration_ms']],
+    [7, true, (int) round($speech + 5 * 1500 + 3000)]);
+// back to the text and pauses the tests below expect
+$pdo->exec('UPDATE projects SET gap_paragraph_ms=800');
+$narr->setOverride('p', 'L', 'b2', 'A completely different paragraph, spoken instead.');
+$narr->approve('p', 'L');
+$gen->prepare('p', 'L');
+while ($gen->generateNext('p', 'L')['segment'] !== null) {
+}
+$gen->assemble('p', 'L');
+
 // failures: three attempts, then it stops asking until reset
 $seg = $gen->status('p', 'L')['segments'][4];
 $gen->reset('p', 'L', (string) $seg['id']);

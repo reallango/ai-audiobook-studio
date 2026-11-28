@@ -97,7 +97,8 @@ final class IntroService
         $text = $this->text($project);
         if ($text === null) return '';
         [$spoken, $voice, $speed] = $this->spoken($project, $text);
-        return hash('sha256', implode('|', [$spoken, $voice, number_format($speed, 4, '.', ''), (int) $project['audio_bitrate_kbps']]));
+        $parts = array_map(static fn (array $p): string => $p['text'] . '#' . $p['gap_ms'], $this->parts($project, $spoken));
+        return hash('sha256', implode('|', [implode("\n", $parts), $voice, number_format($speed, 4, '.', ''), (int) $project['audio_bitrate_kbps']]));
     }
 
     /**
@@ -125,11 +126,25 @@ final class IntroService
     {
         $id = (string) $project['id'];
         [$spoken, $voice, $speed] = $this->spoken($project, $text);
-        $wav = $this->synth !== null ? ($this->synth)($spoken, $voice, $speed) : (new KokoroClient())->speech($spoken, $voice, $speed);
+        $parts = $this->parts($project, $spoken);
+        if ($parts === []) throw new RuntimeException('The spoken title has nothing to say.');
         $dir = $this->absolute($id . '/audio/intro');
         if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) throw new RuntimeException('Cannot create the audio folder.');
         $wavPath = $dir . '/intro.wav';
-        if (file_put_contents($wavPath, $wav) === false) throw new RuntimeException('Cannot store the introduction audio.');
+        // each line (and each piece between pause markers) is voiced on its own and joined with the book's pauses,
+        // the same way a chapter is
+        $pieces = [];
+        try {
+            foreach ($parts as $n => $part) {
+                $wav = $this->synth !== null ? ($this->synth)($part['text'], $voice, $speed) : (new KokoroClient())->speech($part['text'], $voice, $speed);
+                $piece = $dir . '/intro-part-' . $n . '.wav';
+                if (file_put_contents($piece, $wav) === false) throw new RuntimeException('Cannot store the introduction audio.');
+                $pieces[] = ['path' => $piece, 'gap_ms' => $part['gap_ms']];
+            }
+            WavFile::join($pieces, $wavPath);
+        } finally {
+            foreach ($pieces as $p) @unlink($p['path']);
+        }
         try {
             $rel = $id . '/audio/intro/intro-' . substr($signature, 0, 12) . '.m4a';
             $encode = $this->encode ?? [new AudioEncoder(), 'encode'];
@@ -155,8 +170,20 @@ final class IntroService
     {
         $voice = (string) (($project['active_voice_profile_id'] ?? '') ?: VoiceCatalog::DEFAULT_VOICE);
         $rules = new PronunciationService();
-        $spoken = $rules->apply(preg_replace('/\s*\n\s*/', ' ', $text) ?? $text, $rules->effective((string) $project['id'], $voice), (int) ($project['normalize_caps'] ?? 1) === 1)['text'];
+        // each line is a paragraph, so the book's paragraph pause follows it
+        $lines = preg_replace('/\s*\n\s*/', "\n\n", trim($text)) ?? $text;
+        $spoken = $rules->apply($lines, $rules->effective((string) $project['id'], $voice), (int) ($project['normalize_caps'] ?? 1) === 1)['text'];
         return [$spoken, $voice, (float) ($project['tts_speed'] ?? 1.0)];
+    }
+
+    /**
+     * The pieces the spoken title is voiced in, with the silence after each: the book's pauses after each line and at
+     * [pause 2s] markers. @param array<string,mixed> $project
+     * @return array<int,array{text:string,gap_ms:int}>
+     */
+    private function parts(array $project, string $spoken): array
+    {
+        return Segmenter::split($spoken, (int) config('tts.segment_max_chars', Segmenter::DEFAULT_MAX_CHARS), Segmenter::gapsFor($project));
     }
 
     public function author(string $projectId): string

@@ -15,7 +15,10 @@
       voice: form.querySelector('[data-setting="voice"]').value.trim(),
       speed: Number(form.querySelector('[data-setting="speed"]').value),
       normalize_caps: form.querySelector('[data-setting="normalize_caps"]').checked,
-      bitrate: Number(form.querySelector('[data-setting="bitrate"]').value)
+      bitrate: Number(form.querySelector('[data-setting="bitrate"]').value),
+      gap_paragraph: Number(form.querySelector('[data-setting="gap_paragraph"]').value),
+      gap_scene: Number(form.querySelector('[data-setting="gap_scene"]').value),
+      gap_sentence: Number(form.querySelector('[data-setting="gap_sentence"]').value)
     };
   }
   function dirty() { return JSON.stringify(values()) !== JSON.stringify(baseline); }

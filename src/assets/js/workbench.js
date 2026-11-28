@@ -325,7 +325,7 @@
     para.classList.add('editing');
     const bar = document.createElement('div');
     bar.className = 'edit-bar';
-    bar.innerHTML = '<button type="button" data-save-edit>Save</button> <button type="button" class="button secondary" data-cancel-edit>Cancel</button> <small>Change the words you want. Ctrl+Enter saves, Esc cancels. Saved as changes to the book\'s own words, so other rules keep applying.</small>';
+    bar.innerHTML = '<button type="button" data-save-edit>Save</button> <button type="button" class="button secondary" data-cancel-edit>Cancel</button> <small>Change the words you want. Ctrl+Enter saves, Esc cancels. Saved as changes to the book\'s own words, so other rules keep applying. Type [pause 2s] where you want a pause.</small>';
     el.after(bar);
     editing = {para, el, html, bar};
     el.focus();
