@@ -53,9 +53,9 @@ $build = static fn (string $label, string $class = ''): string => $leftOut === [
             <?php else: ?>Built <?= e((string) $exportRow['built_at']) ?> UTC. Chapters changed since, so the file is missing those changes.
             <?php endif; ?>
           </p>
-          <?php if ($leftOut !== [] && $ready > 0 && $state !== 'building' && !$archived): ?>
+          <?php if ($leftOut !== [] && $state !== 'building' && !$archived): ?>
             <div class="left-out" id="left-out" role="alert">
-              <strong><?= count($leftOut) ?> chapter<?= count($leftOut) === 1 ? '' : 's' ?> would be left out of the audiobook.</strong>
+              <strong><?php if ($ready > 0): ?><?= count($leftOut) ?> chapter<?= count($leftOut) === 1 ? '' : 's' ?> would be left out of the audiobook.<?php else: ?>No chapter has finished audio right now, so there is nothing to build yet.<?php endif; ?></strong>
               <ul style="margin: 6px 0 8px 18px; padding: 0">
                 <?php foreach (array_slice($leftOut, 0, 8) as $c): ?>
                   <li><a href="<?= e(base_url('proofread', ['id' => $pid, 'section' => $c['id']])) ?>"><?= e($c['title']) ?></a> <span class="quiet">· <?= e($c['reason']) ?></span></li>
@@ -64,7 +64,7 @@ $build = static fn (string $label, string $class = ''): string => $leftOut === [
               </ul>
               <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
                 <a class="btn" href="<?= e(base_url('proofread', ['id' => $pid, 'section' => $leftOut[0]['id']])) ?>">Approve and make their audio</a>
-                <?= $plainBuild('Build without them', 'button secondary', true) ?>
+                <?php if ($ready > 0): ?><?= $plainBuild('Build without them', 'button secondary', true) ?><?php endif; ?>
               </div>
             </div>
           <?php endif; ?>
