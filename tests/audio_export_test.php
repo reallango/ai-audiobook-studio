@@ -110,11 +110,13 @@ check('the m4b is current', $exports->isCurrent('p'), true);
 $narr->setOverride('p', 'L2', 'b2', 'A different paragraph for chapter two.');
 check('after a text change the m4b is no longer current', $exports->isCurrent('p'), false);
 check('and the changed chapter is not listed as ready', array_column($exports->readyChapters('p'), 'title'), ['Chapter 1']);
+check('a build would leave it out, and says why', array_map(static fn (array $c): string => $c['title'] . ': ' . $c['reason'], $exports->leftOut('p')), ['Chapter 2: needs approving']);
 $narr->approve('p', 'L2');
 $gen->prepare('p', 'L2');
 while ($gen->generateNext('p', 'L2')['segment'] !== null) {
 }
 $gen->assemble('p', 'L2');
+check('once it is approved and remade, nothing is left out', $exports->leftOut('p'), []);
 check('changing the bitrate makes every chapter out of date', (function () use ($pdo, $exports): array { $pdo->exec('UPDATE projects SET audio_bitrate_kbps=128'); return array_column($exports->readyChapters('p'), 'title'); })(), []);
 $pdo->exec('UPDATE projects SET audio_bitrate_kbps=64');
 

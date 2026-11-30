@@ -21,6 +21,28 @@ final class ExportService
      * Chapters whose audio is finished and current, in book order.
      * @return array<int,array{id:string,position:int,title:string,path:string,signature:string,bitrate_kbps:int}>
      */
+    /**
+     * Chapters with text that a build would leave out, because their audio is not ready, and why.
+     * @param array<int,array<string,mixed>>|null $overview NarrationService::overview, when the caller has it
+     * @param array<string,array<string,mixed>>|null $summaries GenerationService::summaries for it
+     * @return list<array{id:string,title:string,reason:string}>
+     */
+    public function leftOut(string $projectId, ?array $overview = null, ?array $summaries = null): array
+    {
+        $overview ??= (new NarrationService())->overview($projectId);
+        $summaries ??= (new GenerationService())->summaries($projectId, $overview);
+        $reasons = ['n/a' => 'needs approving', 'outdated' => 'audio out of date', 'none' => 'no audio yet', 'partial' => 'audio not finished',
+            'failed' => 'audio failed', 'working' => 'audio being made'];
+        $out = [];
+        foreach ($overview as $chapter) {
+            if ((int) $chapter['words'] === 0) continue;
+            $state = (string) ($summaries[(string) $chapter['id']]['state'] ?? 'none');
+            if ($state === 'ready') continue;
+            $out[] = ['id' => (string) $chapter['id'], 'title' => (string) $chapter['title'], 'reason' => $reasons[$state] ?? 'no audio yet'];
+        }
+        return $out;
+    }
+
     public function readyChapters(string $projectId): array
     {
         $overview = (new NarrationService())->overview($projectId);

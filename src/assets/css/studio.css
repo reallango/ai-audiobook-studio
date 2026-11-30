@@ -455,3 +455,9 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, tex
 /* a [pause 2s] marker in the chapter text */
 .pause-chip { display: inline-block; margin: 0 2px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.6;
   vertical-align: 0.1em; color: var(--ink-2); background: var(--track); border: 1px dashed var(--rule); white-space: nowrap; }
+
+/* Export: chapters a build would leave out */
+.left-out { padding: 12px 14px; border-radius: 10px; background: var(--amber-wash); color: var(--amber-ink); font-size: 14px; scroll-margin-top: 80px; }
+.left-out a:not(.btn) { color: inherit; font-weight: 600; }
+.left-out .quiet { color: inherit; opacity: .8; }
+.left-out form { margin: 0; }

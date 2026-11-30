@@ -477,6 +477,14 @@ final class App
                 if ($project['status'] === 'ARCHIVED') throw new \InvalidArgumentException('Restore the project before generating audio.');
                 $action = (string) ($_POST['action'] ?? '');
                 if ($action === 'build_m4b') {
+                    // a build leaves out every chapter whose audio is not ready: only when that was asked for knowingly
+                    $leftOut = (new ExportService())->leftOut($projectId);
+                    if ($leftOut !== [] && ($_POST['allow_left_out'] ?? '') !== '1') {
+                        $names = array_map(static fn (array $c): string => $c['title'] . ' (' . $c['reason'] . ')', array_slice($leftOut, 0, 5));
+                        self::flash('error', 'Not built: ' . count($leftOut) . ' chapter' . (count($leftOut) === 1 ? '' : 's') . ' would be left out of the audiobook: '
+                            . implode(', ', $names) . (count($leftOut) > 5 ? ' and ' . (count($leftOut) - 5) . ' more' : '') . '. Approve them and make their audio first, or choose Build without them.');
+                        self::redirect('export', ['id' => $projectId]);
+                    }
                     (new \App\Services\TaskService())->enqueue($projectId, 'm4b');
                     self::flash('success', 'Building the audiobook in the background. The Activity button at the top shows how it is going; the download appears here when it is done.');
                     self::redirect('export', ['id' => $projectId]);
@@ -720,6 +728,7 @@ final class App
                 'project' => $project, 'rows' => $rows, 'summaries' => $summaries, 'exportRow' => $exportRow, 'ready' => $ready,
                 'exportCurrent' => $exportRow !== null && $ready > 0 && $exports->isCurrent($projectId, $exportRow),
                 'building' => (new \App\Services\TaskService())->isBusy($projectId), 'author' => (string) ($meta['creator'] ?? ''),
+                'leftOut' => $summaries === [] ? [] : $exports->leftOut($projectId, $rows, $summaries),
             ]);
             return;
         }

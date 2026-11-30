@@ -15,11 +15,16 @@ $hms = static function (int $ms): string {
 $withText = array_values(array_filter($rows, static fn (array $r): bool => (int) $r['words'] > 0));
 $totalMs = 0;
 foreach ($withText as $r) if (($summaries[$r['id']]['state'] ?? '') === 'ready') $totalMs += (int) ($summaries[$r['id']]['duration_ms'] ?? 0);
-$missing = count($withText) - $ready;
 $state = $building ? 'building' : ($exportRow === null ? 'none' : ($exportCurrent ? 'current' : 'stale'));
 $badge = ['building' => ['Building…', 'blue'], 'none' => ['Not built yet', ''], 'current' => ['Up to date', 'green'], 'stale' => ['Out of date', 'amber']][$state];
-$build = static fn (string $label, string $class = ''): string => '<form method="post" action="' . e(base_url('chapters')) . '">' . csrf_field()
-    . '<input type="hidden" name="id" value="' . e($pid) . '"><input type="hidden" name="action" value="build_m4b"><button type="submit"' . ($class !== '' ? ' class="' . $class . '"' : '') . '>' . $label . '</button></form>';
+$leftOut ??= [];
+$plainBuild = static fn (string $label, string $class = '', bool $allowLeftOut = false): string => '<form method="post" action="' . e(base_url('chapters')) . '">' . csrf_field()
+    . '<input type="hidden" name="id" value="' . e($pid) . '"><input type="hidden" name="action" value="build_m4b">'
+    . ($allowLeftOut ? '<input type="hidden" name="allow_left_out" value="1">' : '')
+    . '<button type="submit"' . ($class !== '' ? ' class="' . $class . '"' : '') . '>' . $label . '</button></form>';
+// with chapters that would be left out, building is not one click: the warning below names them and offers both ways
+$build = static fn (string $label, string $class = ''): string => $leftOut === [] ? $plainBuild($label, $class)
+    : '<a class="btn' . ($class === 'btn-link' ? ' btn-link' : '') . '" href="#left-out">' . e($label) . '</a>';
 ?>
 <div class="page">
   <div class="page-head">
@@ -47,8 +52,22 @@ $build = static fn (string $label, string $class = ''): string => '<form method=
             <?php elseif ($state === 'current'): ?><?= (int) $exportRow['chapter_count'] ?> chapter markers · <?= e($hms((int) $exportRow['duration_ms'])) ?> · <?= e(number_format($exportRow['byte_size'] / 1048576, 1)) ?> MB · built <?= e((string) $exportRow['built_at']) ?> UTC
             <?php else: ?>Built <?= e((string) $exportRow['built_at']) ?> UTC. Chapters changed since, so the file is missing those changes.
             <?php endif; ?>
-            <?php if ($missing > 0 && $ready > 0 && $state !== 'building'): ?><br><?= $missing ?> chapter<?= $missing === 1 ? ' has' : 's have' ?> no finished audio yet and will be left out.<?php endif; ?>
           </p>
+          <?php if ($leftOut !== [] && $ready > 0 && $state !== 'building' && !$archived): ?>
+            <div class="left-out" id="left-out" role="alert">
+              <strong><?= count($leftOut) ?> chapter<?= count($leftOut) === 1 ? '' : 's' ?> would be left out of the audiobook.</strong>
+              <ul style="margin: 6px 0 8px 18px; padding: 0">
+                <?php foreach (array_slice($leftOut, 0, 8) as $c): ?>
+                  <li><a href="<?= e(base_url('proofread', ['id' => $pid, 'section' => $c['id']])) ?>"><?= e($c['title']) ?></a> <span class="quiet">· <?= e($c['reason']) ?></span></li>
+                <?php endforeach; ?>
+                <?php if (count($leftOut) > 8): ?><li class="quiet">and <?= count($leftOut) - 8 ?> more</li><?php endif; ?>
+              </ul>
+              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+                <a class="btn" href="<?= e(base_url('proofread', ['id' => $pid, 'section' => $leftOut[0]['id']])) ?>">Approve and make their audio</a>
+                <?= $plainBuild('Build without them', 'button secondary', true) ?>
+              </div>
+            </div>
+          <?php endif; ?>
           <p class="quiet" style="margin: 0"><?php if ((int) ($project['intro_enabled'] ?? 0) === 1): ?>Opens with the spoken title. <?php else: ?>No spoken title. <?php endif; ?><a href="<?= e(base_url('project', ['id' => $pid]) . '#intro') ?>">Change it</a></p>
           <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
             <?php if ($state === 'current'): ?>
