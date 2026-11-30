@@ -58,7 +58,9 @@ final class WavFile
     public static function join(array $parts, string $outPath): array
     {
         if ($parts === []) throw new RuntimeException('There is nothing to join.');
-        $infos = array_map(static fn (array $p): array => self::info($p['path']), $parts);
+        // Kokoro leaves about 0.35 s of silence before each part and some after it; trimmed here, so the pauses a book
+        // sets are the pauses heard
+        $infos = array_map(static fn (array $p): array => self::trimmed($p['path'], self::info($p['path'])), $parts);
         $first = $infos[0];
         foreach ($infos as $i) {
             if ($i['channels'] !== $first['channels'] || $i['rate'] !== $first['rate'] || $i['bits'] !== $first['bits']) {
@@ -103,5 +105,54 @@ final class WavFile
             throw new RuntimeException('Cannot store the chapter audio.');
         }
         return ['duration_ms' => (int) round($total / ($first['rate'] * $frame) * 1000), 'byte_size' => 44 + $total];
+    }
+
+    /** Changes when joining makes different audio from the same parts, so chapters joined the old way show as out of date. */
+    public const JOIN_VERSION = 'trim1';
+
+    /** Below this a 16-bit sample counts as silence (about -54 dB). */
+    public const SILENCE = 64;
+    /** Silence kept before the first sound and after the last, so soft starts and fading ends are not cut. */
+    public const KEEP_BEFORE_MS = 60;
+    public const KEEP_AFTER_MS = 120;
+
+    /**
+     * The audio of a part without the silence at either end, keeping a little of it (as data_offset and data_length).
+     * Only 16-bit audio is trimmed; anything else, or a part that is all silence, is left as it is.
+     * @param array{channels:int,rate:int,bits:int,data_offset:int,data_length:int,duration_ms:int} $info
+     * @return array{channels:int,rate:int,bits:int,data_offset:int,data_length:int,duration_ms:int}
+     */
+    public static function trimmed(string $path, array $info): array
+    {
+        if ($info['bits'] !== 16 || $info['data_length'] === 0) return $info;
+        $frame = $info['channels'] * 2;
+        $h = fopen($path, 'rb');
+        if ($h === false) throw new RuntimeException('Cannot read a segment.');
+        try {
+            $loud = static fn (string $bytes): array => array_keys(array_filter(unpack('v*', $bytes) ?: [], static fn (int $v): bool => ($v >= 32768 ? 65536 - $v : $v) > self::SILENCE));
+            $window = min($info['data_length'], $info['rate'] * $frame * 2);       // look at most 2 s in from each end
+            $window -= $window % $frame;
+            fseek($h, $info['data_offset']);
+            $head = $loud((string) fread($h, $window));
+            if ($head === []) return $info;                                        // silent, or a long quiet start: leave it
+            fseek($h, $info['data_offset'] + $info['data_length'] - $window);
+            $tail = $loud((string) fread($h, $window));
+            if ($tail === []) {                                                    // more than 2 s of silence at the end: look through it all
+                $window = $info['data_length'];
+                fseek($h, $info['data_offset']);
+                $tail = $loud((string) fread($h, $window));
+            }
+        } finally {
+            fclose($h);
+        }
+        $firstByte = intdiv(($head[0] - 1) * 2, $frame) * $frame;                  // unpack counts from 1
+        $lastByte = $info['data_length'] - $window + intdiv((end($tail) - 1) * 2, $frame) * $frame + $frame;
+        $before = (int) round(self::KEEP_BEFORE_MS * $info['rate'] / 1000) * $frame;
+        $after = (int) round(self::KEEP_AFTER_MS * $info['rate'] / 1000) * $frame;
+        $start = max(0, $firstByte - $before);
+        $end = min($info['data_length'], $lastByte + $after);
+        if ($end <= $start) return $info;
+        return ['data_offset' => $info['data_offset'] + $start, 'data_length' => $end - $start,
+            'duration_ms' => (int) round(($end - $start) / ($info['rate'] * $frame) * 1000)] + $info;
     }
 }

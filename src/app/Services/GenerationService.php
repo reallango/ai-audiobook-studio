@@ -344,7 +344,7 @@ final class GenerationService
     /** @param array<int,array<string,mixed>> $rows */
     private function signature(array $rows, int $kbps = 0): string
     {
-        return hash('sha256', 'kbps' . $kbps . '|' . implode('|', array_map(static fn (array $r): string => $r['id'] . ':' . $r['text_sha256'] . ':' . $r['voice'] . ':' . $r['speed'] . ':' . $r['gap_ms'] . ':' . $r['status'], $rows)));
+        return hash('sha256', WavFile::JOIN_VERSION . '|kbps' . $kbps . '|' . implode('|', array_map(static fn (array $r): string => $r['id'] . ':' . $r['text_sha256'] . ':' . $r['voice'] . ':' . $r['speed'] . ':' . $r['gap_ms'] . ':' . $r['status'], $rows)));
     }
 
     /** @return array{0:array<string,mixed>,1:string,2:float} */

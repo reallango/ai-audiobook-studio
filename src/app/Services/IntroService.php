@@ -98,7 +98,7 @@ final class IntroService
         if ($text === null) return '';
         [$spoken, $voice, $speed] = $this->spoken($project, $text);
         $parts = array_map(static fn (array $p): string => $p['text'] . '#' . $p['gap_ms'], $this->parts($project, $spoken));
-        return hash('sha256', implode('|', [implode("\n", $parts), $voice, number_format($speed, 4, '.', ''), (int) $project['audio_bitrate_kbps']]));
+        return hash('sha256', implode('|', [WavFile::JOIN_VERSION, implode("\n", $parts), $voice, number_format($speed, 4, '.', ''), (int) $project['audio_bitrate_kbps']]));
     }
 
     /**

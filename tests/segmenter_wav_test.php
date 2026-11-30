@@ -90,6 +90,19 @@ check('file size matches the header', [strlen($bytes), unpack('V', substr($bytes
 $samples = array_values(unpack('v*', substr($bytes, 44)));
 check('samples in order: audio, silence, audio', [$samples[0], $samples[2399], $samples[2400], $samples[2400 + 12000 - 1], $samples[2400 + 12000]], [1000, 1000, 0, 0, 64536]);
 
+// Kokoro's own silence at the ends of a part is trimmed when joining, keeping 60 ms before and 120 ms after the sound
+makeWav("$dir/k1.wav", [...array_fill(0, 8400, 0), ...array_fill(0, 2400, 3000), ...array_fill(0, 4800, 10)]);   // 350 ms silence, 100 ms speech, 200 ms near-silence
+makeWav("$dir/k2.wav", [...array_fill(0, 8400, 0), ...array_fill(0, 2400, -3000), ...array_fill(0, 4800, 0)]);
+$r = WavFile::join([['path' => "$dir/k1.wav", 'gap_ms' => 800], ['path' => "$dir/k2.wav", 'gap_ms' => 0]], "$dir/kj.wav");
+check('silence at the ends of each part is trimmed, so the pause set is the pause heard', $r['duration_ms'], (60 + 100 + 120) + 800 + (60 + 100 + 120));
+$t = WavFile::trimmed("$dir/k1.wav", WavFile::info("$dir/k1.wav"));
+$kept = array_values(unpack('v*', substr((string) file_get_contents("$dir/k1.wav"), $t['data_offset'], $t['data_length'])));
+check('the speech itself is kept whole', [count(array_filter($kept, static fn (int $v): bool => $v === 3000)), $kept[1440 - 1], $kept[1440]], [2400, 0, 3000]);
+makeWav("$dir/quiet.wav", array_fill(0, 4800, 5));
+check('a part that is all silence is left as it is', WavFile::trimmed("$dir/quiet.wav", WavFile::info("$dir/quiet.wav"))['duration_ms'], 200);
+makeWav("$dir/long.wav", [...array_fill(0, 2400, 2000), ...array_fill(0, 72000, 0)]);         // 100 ms speech, then 3 s of silence
+check('a part ending in a long silence still loses it', WavFile::trimmed("$dir/long.wav", WavFile::info("$dir/long.wav"))['duration_ms'], 100 + 120);
+
 makeWav("$dir/c.wav", [1, 2, 3]);
 file_put_contents("$dir/rate.wav", 'RIFF' . pack('V', 38) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 22050, 44100, 2, 16) . 'data' . pack('V', 2) . pack('v', 1));
 try { WavFile::join([['path' => "$dir/c.wav", 'gap_ms' => 0], ['path' => "$dir/rate.wav", 'gap_ms' => 0]], "$dir/bad.wav"); $r2 = 'joined'; } catch (RuntimeException $e) { $r2 = 'rejected'; }
