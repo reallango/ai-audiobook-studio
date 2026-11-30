@@ -52,6 +52,7 @@ $bookNav = $book === null ? [] : [
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title><?= e($pageTitle) ?> · Audiobook Studio</title>
   <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/svg+xml" href="<?= e(base_url('assets/favicon.svg')) ?>">  <meta name="theme-color" content="#2F5BC8">
   <script>(function () { try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
   <link rel="stylesheet" href="<?= e(base_url('assets/css/app.css')) ?>">
   <link rel="stylesheet" href="<?= e(base_url('assets/css/phase1.css')) ?>">
