@@ -18,7 +18,8 @@
       bitrate: Number(form.querySelector('[data-setting="bitrate"]').value),
       gap_paragraph: Number(form.querySelector('[data-setting="gap_paragraph"]').value),
       gap_scene: Number(form.querySelector('[data-setting="gap_scene"]').value),
-      gap_sentence: Number(form.querySelector('[data-setting="gap_sentence"]').value)
+      gap_sentence: Number(form.querySelector('[data-setting="gap_sentence"]').value),
+      gap_chapter: Number(form.querySelector('[data-setting="gap_chapter"]').value)
     };
   }
   function dirty() { return JSON.stringify(values()) !== JSON.stringify(baseline); }

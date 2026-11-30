@@ -98,7 +98,7 @@ final class IntroService
         if ($text === null) return '';
         [$spoken, $voice, $speed] = $this->spoken($project, $text);
         $parts = array_map(static fn (array $p): string => $p['text'] . '#' . $p['gap_ms'], $this->parts($project, $spoken));
-        return hash('sha256', implode('|', [WavFile::JOIN_VERSION, implode("\n", $parts), $voice, number_format($speed, 4, '.', ''), (int) $project['audio_bitrate_kbps']]));
+        return hash('sha256', implode('|', [WavFile::JOIN_VERSION, 'end' . Segmenter::gapsFor($project)['chapter'], implode("\n", $parts), $voice, number_format($speed, 4, '.', ''), (int) $project['audio_bitrate_kbps']]));
     }
 
     /**
@@ -141,7 +141,7 @@ final class IntroService
                 if (file_put_contents($piece, $wav) === false) throw new RuntimeException('Cannot store the introduction audio.');
                 $pieces[] = ['path' => $piece, 'gap_ms' => $part['gap_ms']];
             }
-            WavFile::join($pieces, $wavPath);
+            WavFile::join($pieces, $wavPath, Segmenter::gapsFor($project)['chapter']);     // the pause before the first chapter
         } finally {
             foreach ($pieces as $p) @unlink($p['path']);
         }

@@ -51,7 +51,8 @@ check('digits alone are speakable', array_column(Segmenter::split('1984'), 'text
 $s = Segmenter::split("One.\n\nTwo.\n\n* * *\n\nThree.", 900, ['paragraph' => 1200, 'scene' => 3000]);
 check('a book can set its paragraph and scene gaps', array_column($s, 'gap_ms'), [1200, 3000, 1200]);
 check('gaps come from the book, with defaults for any unset', [Segmenter::gapsFor(['gap_paragraph_ms' => 500]), Segmenter::gapsFor(['gap_scene_ms' => 99999])['scene']],
-    [['paragraph' => 500, 'sentence' => Segmenter::GAP_SENTENCE_MS, 'scene' => Segmenter::GAP_SCENE_MS], Segmenter::MAX_GAP_MS]);
+    [['paragraph' => 500, 'sentence' => Segmenter::GAP_SENTENCE_MS, 'scene' => Segmenter::GAP_SCENE_MS, 'chapter' => Segmenter::GAP_CHAPTER_MS], Segmenter::MAX_GAP_MS]);
+check('a book can set the pause between chapters', Segmenter::gapsFor(['gap_chapter_ms' => 3500])['chapter'], 3500);
 
 // pause markers, typed into the text or put there by a rule
 $s = Segmenter::split('He waited. [pause 2s] Then he spoke.');
@@ -95,6 +96,9 @@ makeWav("$dir/k1.wav", [...array_fill(0, 8400, 0), ...array_fill(0, 2400, 3000),
 makeWav("$dir/k2.wav", [...array_fill(0, 8400, 0), ...array_fill(0, 2400, -3000), ...array_fill(0, 4800, 0)]);
 $r = WavFile::join([['path' => "$dir/k1.wav", 'gap_ms' => 800], ['path' => "$dir/k2.wav", 'gap_ms' => 0]], "$dir/kj.wav");
 check('silence at the ends of each part is trimmed, so the pause set is the pause heard', $r['duration_ms'], (60 + 100 + 120) + 800 + (60 + 100 + 120));
+$r = WavFile::join([['path' => "$dir/k1.wav", 'gap_ms' => 800], ['path' => "$dir/k2.wav", 'gap_ms' => 0]], "$dir/kj.wav", 2000);
+$tail = array_slice(array_values(unpack('v*', substr((string) file_get_contents("$dir/kj.wav"), 44))), -48000);
+check('a chapter ends with the pause before the next one, all silence', [$r['duration_ms'], count(array_filter($tail, static fn (int $v): bool => $v !== 0))], [(60 + 100 + 120) + 800 + (60 + 100 + 120) + 2000, 0]);
 $t = WavFile::trimmed("$dir/k1.wav", WavFile::info("$dir/k1.wav"));
 $kept = array_values(unpack('v*', substr((string) file_get_contents("$dir/k1.wav"), $t['data_offset'], $t['data_length'])));
 check('the speech itself is kept whole', [count(array_filter($kept, static fn (int $v): bool => $v === 3000)), $kept[1440 - 1], $kept[1440]], [2400, 0, 3000]);

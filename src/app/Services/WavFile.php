@@ -51,11 +51,12 @@ final class WavFile
     }
 
     /**
-     * Joins WAV files in order, with a silence of the given length after each (the last gap is dropped).
+     * Joins WAV files in order, with a silence of the given length after each. The last part's own gap is dropped; $endMs
+     * of silence ends the file instead (the pause before the next chapter).
      * @param array<int,array{path:string,gap_ms:int}> $parts
      * @return array{duration_ms:int,byte_size:int}
      */
-    public static function join(array $parts, string $outPath): array
+    public static function join(array $parts, string $outPath, int $endMs = 0): array
     {
         if ($parts === []) throw new RuntimeException('There is nothing to join.');
         // Kokoro leaves about 0.35 s of silence before each part and some after it; trimmed here, so the pauses a book
@@ -72,7 +73,7 @@ final class WavFile
         $gaps = [];
         foreach ($parts as $n => $p) {
             $total += $infos[$n]['data_length'];
-            $gap = $n === array_key_last($parts) ? 0 : max(0, (int) $p['gap_ms']);
+            $gap = $n === array_key_last($parts) ? max(0, $endMs) : max(0, (int) $p['gap_ms']);
             $gaps[$n] = $gap > 0 ? (int) round($gap * $first['rate'] / 1000) * $frame : 0;
             $total += $gaps[$n];
         }

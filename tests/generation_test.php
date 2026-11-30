@@ -74,7 +74,7 @@ $st = $gen->status('p', 'L');
 check('ready to assemble', $st['ready_to_assemble'], true);
 
 $res = $gen->assemble('p', 'L');
-$expectedMs = (int) round(array_sum(array_map(fn ($s) => strlen($s['text']) * 10, $st['segments'])) + 5 * 800);
+$expectedMs = (int) round(array_sum(array_map(fn ($s) => strlen($s['text']) * 10, $st['segments'])) + 5 * 800 + \App\Services\Segmenter::GAP_CHAPTER_MS);   // and the pause before the next chapter
 check('chapter audio length = segments + 5 paragraph pauses', $res['duration_ms'], $expectedMs);
 $file = $gen->audioFile('p', 'chapter', 'L');
 check('the chapter file is the m4a, and the joined WAV was removed', [$file !== null && str_ends_with($file, 'chapter.m4a'), is_file(dirname((string) $file) . '/chapter.wav')], [true, false]);
@@ -118,7 +118,7 @@ while ($gen->generateNext('p', 'L')['segment'] !== null) {
 $st = $gen->status('p', 'L');
 $res = $gen->assemble('p', 'L');
 $speech = array_sum(array_map(fn ($s) => strlen($s['text']) * 10, $st['segments']));
-check('but nothing is voiced again: the audio is re-joined with the new pauses', [$prep['reused'], count($calls), $res['duration_ms']], [6, 0, (int) round($speech + 5 * 1500)]);
+check('but nothing is voiced again: the audio is re-joined with the new pauses', [$prep['reused'], count($calls), $res['duration_ms']], [6, 0, (int) round($speech + 5 * 1500 + \App\Services\Segmenter::GAP_CHAPTER_MS)]);
 $narr->setOverride('p', 'L', 'b2', 'Before the pause. [pause 3s] After the pause.');
 $narr->approve('p', 'L');
 $gen->prepare('p', 'L');
@@ -129,7 +129,7 @@ $st = $gen->status('p', 'L');
 $res = $gen->assemble('p', 'L');
 $speech = array_sum(array_map(fn ($s) => strlen($s['text']) * 10, $st['segments']));
 check('the paragraph is split at the marker, with exactly that pause', [count($st['segments']), in_array(3000, array_map('intval', array_column($st['segments'], 'gap_ms')), true), $res['duration_ms']],
-    [7, true, (int) round($speech + 5 * 1500 + 3000)]);
+    [7, true, (int) round($speech + 5 * 1500 + 3000 + \App\Services\Segmenter::GAP_CHAPTER_MS)]);
 // back to the text and pauses the tests below expect
 $pdo->exec('UPDATE projects SET gap_paragraph_ms=800');
 $narr->setOverride('p', 'L', 'b2', 'A completely different paragraph, spoken instead.');

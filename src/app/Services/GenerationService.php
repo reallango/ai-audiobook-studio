@@ -150,7 +150,7 @@ final class GenerationService
         $dir = $projectId . '/audio/' . $logicalId;
         $wavRel = $dir . '/chapter.wav';
         $m4aRel = $dir . '/chapter.m4a';
-        $result = WavFile::join($parts, $this->absolute($wavRel));
+        $result = WavFile::join($parts, $this->absolute($wavRel), Segmenter::gapsFor($project)['chapter']);
         try {
             $encode = $this->encode ?? [new AudioEncoder(), 'encode'];
             $encode($this->absolute($wavRel), $this->absolute($m4aRel), $kbps, $this->tags($projectId, $logicalId));
@@ -162,7 +162,7 @@ final class GenerationService
             'INSERT INTO chapter_audio(logical_section_id,audio_relpath,duration_ms,byte_size,segment_signature,format,bitrate_kbps) VALUES(:l,:r,:d,:b,:s,:f,:k)
              ON CONFLICT(logical_section_id) DO UPDATE SET audio_relpath=excluded.audio_relpath, duration_ms=excluded.duration_ms,
                byte_size=excluded.byte_size, segment_signature=excluded.segment_signature, format=excluded.format, bitrate_kbps=excluded.bitrate_kbps, built_at=CURRENT_TIMESTAMP'
-        )->execute(['l' => $logicalId, 'r' => $m4aRel, 'd' => $result['duration_ms'], 'b' => $size, 's' => $this->signature($rows, $kbps), 'f' => 'm4a', 'k' => $kbps]);
+        )->execute(['l' => $logicalId, 'r' => $m4aRel, 'd' => $result['duration_ms'], 'b' => $size, 's' => $this->signature($rows, $kbps, Segmenter::gapsFor($project)['chapter']), 'f' => 'm4a', 'k' => $kbps]);
         return ['duration_ms' => $result['duration_ms'], 'byte_size' => $size, 'bitrate_kbps' => $kbps];
     }
 
@@ -206,8 +206,8 @@ final class GenerationService
                 $settingsOk = count(array_filter($rows, static fn (array $r): bool => $r['voice'] !== $voice || abs((float) $r['speed'] - $speed) > 0.0001)) === 0;
                 $upToDate = $wanted === $have && $settingsOk;
                 if ($job && in_array($job['status'], ['QUEUED', 'RUNNING'], true)) $info['state'] = 'working';
-                elseif ($job && $job['status'] === 'FAILED' && !($upToDate && isset($audio[$id]) && $audio[$id]['segment_signature'] === $this->signature($rows, $this->bitrate($project)))) $info['state'] = 'failed';
-                elseif (isset($audio[$id])) $info['state'] = $upToDate && $audio[$id]['segment_signature'] === $this->signature($rows, $this->bitrate($project)) ? 'ready' : 'outdated';
+                elseif ($job && $job['status'] === 'FAILED' && !($upToDate && isset($audio[$id]) && $audio[$id]['segment_signature'] === $this->signature($rows, $this->bitrate($project), Segmenter::gapsFor($project)['chapter']))) $info['state'] = 'failed';
+                elseif (isset($audio[$id])) $info['state'] = $upToDate && $audio[$id]['segment_signature'] === $this->signature($rows, $this->bitrate($project), Segmenter::gapsFor($project)['chapter']) ? 'ready' : 'outdated';
                 elseif ($rows !== []) $info['state'] = $upToDate ? 'partial' : 'outdated';
                 else $info['state'] = 'none';
             }
@@ -270,7 +270,7 @@ final class GenerationService
             'prepared' => $rows !== [],
             'needs_prepare' => $chapter['status'] === 'approved' && ($current !== $have || !$settingsMatch),
             'chapter_audio' => $audioRow,
-            'audio_stale' => $audioRow !== null && $audioRow['segment_signature'] !== $this->signature($rows, $this->bitrate($project)),
+            'audio_stale' => $audioRow !== null && $audioRow['segment_signature'] !== $this->signature($rows, $this->bitrate($project), Segmenter::gapsFor($project)['chapter']),
             'bitrate_kbps' => $this->bitrate($project),
             'ready_to_assemble' => $rows !== [] && $counts['done'] === $counts['total'],
         ];
@@ -342,9 +342,9 @@ final class GenerationService
     }
 
     /** @param array<int,array<string,mixed>> $rows */
-    private function signature(array $rows, int $kbps = 0): string
+    private function signature(array $rows, int $kbps = 0, int $endMs = 0): string
     {
-        return hash('sha256', WavFile::JOIN_VERSION . '|kbps' . $kbps . '|' . implode('|', array_map(static fn (array $r): string => $r['id'] . ':' . $r['text_sha256'] . ':' . $r['voice'] . ':' . $r['speed'] . ':' . $r['gap_ms'] . ':' . $r['status'], $rows)));
+        return hash('sha256', WavFile::JOIN_VERSION . '|kbps' . $kbps . '|end' . $endMs . '|' . implode('|', array_map(static fn (array $r): string => $r['id'] . ':' . $r['text_sha256'] . ':' . $r['voice'] . ':' . $r['speed'] . ':' . $r['gap_ms'] . ':' . $r['status'], $rows)));
     }
 
     /** @return array{0:array<string,mixed>,1:string,2:float} */

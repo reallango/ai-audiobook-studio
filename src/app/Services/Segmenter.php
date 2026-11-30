@@ -12,6 +12,7 @@ final class Segmenter
     public const GAP_PARAGRAPH_MS = 800;
     public const GAP_SENTENCE_MS = 250;
     public const GAP_SCENE_MS = 1800;
+    public const GAP_CHAPTER_MS = 2000;
 
     private const ABBREVIATIONS = [
         'mr', 'mrs', 'ms', 'dr', 'st', 'jr', 'sr', 'prof', 'vs', 'etc', 'gen', 'col', 'capt', 'lt', 'cmdr', 'adm', 'maj', 'sgt',
@@ -41,7 +42,8 @@ final class Segmenter
     public static function gapsFor(array $project): array
     {
         $pick = static fn (string $key, int $default): int => isset($project[$key]) && is_numeric($project[$key]) ? max(0, min(self::MAX_GAP_MS, (int) $project[$key])) : $default;
-        return ['paragraph' => $pick('gap_paragraph_ms', self::GAP_PARAGRAPH_MS), 'sentence' => $pick('gap_sentence_ms', self::GAP_SENTENCE_MS), 'scene' => $pick('gap_scene_ms', self::GAP_SCENE_MS)];
+        return ['paragraph' => $pick('gap_paragraph_ms', self::GAP_PARAGRAPH_MS), 'sentence' => $pick('gap_sentence_ms', self::GAP_SENTENCE_MS), 'scene' => $pick('gap_scene_ms', self::GAP_SCENE_MS),
+            'chapter' => $pick('gap_chapter_ms', self::GAP_CHAPTER_MS)];
     }
 
     /**

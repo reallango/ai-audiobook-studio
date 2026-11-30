@@ -170,7 +170,7 @@ $withIntro->buildM4b('p');
 $introRow = $pdo->query("SELECT duration_ms FROM project_intro WHERE project_id='p'")->fetch();
 $speech = array_sum(array_map(static fn (array $c): int => strlen($c[0]) * 10, $introCalls));   // the fake voice: 10 ms a character
 check('each line is voiced on its own, and the marker is not read out', [array_column($introCalls, 0), count(array_filter(array_column($introCalls, 0), static fn (string $t): bool => str_contains($t, 'pause')))], [['My Book, by An Author.', 'Read for you.'], 0]);
-check('the marker sets the pause between the lines', (int) $introRow['duration_ms'], $speech + 2000);
+check('the marker sets the pause between the lines', (int) $introRow['duration_ms'], $speech + 2000 + \App\Services\Segmenter::GAP_CHAPTER_MS);   // and the pause before the first chapter
 $pdo->exec('UPDATE projects SET gap_paragraph_ms=1500');
 check('changing the book\'s pauses makes the spoken title out of date', $withIntro->isCurrent('p'), false);
 $pdo->exec('UPDATE projects SET gap_paragraph_ms=800');

@@ -76,6 +76,7 @@ try {
     $gapParagraph = $gapMs('gap_paragraph', 'gap_paragraph_ms');
     $gapSentence = $gapMs('gap_sentence', 'gap_sentence_ms');
     $gapScene = $gapMs('gap_scene', 'gap_scene_ms');
+    $gapChapter = $gapMs('gap_chapter', 'gap_chapter_ms');
 
     $statement = Database::connection()->prepare(
         'UPDATE projects
@@ -87,6 +88,7 @@ try {
              gap_paragraph_ms=:gp,
              gap_sentence_ms=:gs,
              gap_scene_ms=:gc,
+             gap_chapter_ms=:gch,
              updated_at=CURRENT_TIMESTAMP
          WHERE id=:id'
     );
@@ -99,6 +101,7 @@ try {
         'gp' => $gapParagraph,
         'gs' => $gapSentence,
         'gc' => $gapScene,
+        'gch' => $gapChapter,
         'id' => $projectId,
     ]);
 
