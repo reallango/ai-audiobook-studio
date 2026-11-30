@@ -67,7 +67,8 @@ foreach (['rules', 'suggestions', 'shared'] as $tab) {
 }
 check('the rules tab lists this book\'s rule', str_contains($render(['page' => 'pronounce', 'id' => 'p']), '<strong>Bajor</strong>'), true);
 $ex = $render(['page' => 'export', 'id' => 'p']);
-check('Export renders the chapters and says nothing is built', [$ok($ex), str_contains($ex, 'Not built yet'), substr_count($ex, 'page=proofread&amp;id=p&amp;section=')], [true, true, 3]);
+check('Export renders the chapters and says nothing is built', [$ok($ex), str_contains($ex, 'Not built yet'), substr_count($ex, 'page=proofread&amp;id=p&amp;section=')], [true, true, 3 + 3 + 1]);   // the table, the warning's list, its fix button
+check('with no audio, Export says why there is nothing to build and offers no build', [str_contains($ex, 'id="left-out"'), str_contains($ex, 'nothing to build yet'), str_contains($ex, 'Build without them'), str_contains($ex, 'name="allow_left_out"')], [true, true, false, false]);
 $st = $render(['page' => 'project', 'id' => 'p']);
 check('Settings renders the reading settings and the archive section', [$ok($st), str_contains($st, 'id="project-settings"'), str_contains($st, 'Archive this book')], [true, true, true]);
 check('every book page has the stage bar and the activity button', [str_contains($arr, 'aria-label="Book"'), str_contains($ex, 'id="activity"')], [true, true]);
