@@ -50,6 +50,7 @@ $wbProject ??= null;
         </select>
       </label>
       <label class="check"><input type="checkbox" data-wb-whole checked> whole word</label>
+      <label class="check" title="Treat Written as a pattern (regex): \d for a digit, (\d) to capture, $1 in Spoken to use it"><input type="checkbox" data-wb-regex> pattern</label>
       <button type="button" class="button secondary" data-wb-save>Save rule</button>
     </div>
   </section>

@@ -62,6 +62,24 @@
 
   let matchMode = '';
   const matchParam = () => (matchMode === 'regex' ? '&match=regex' : '');
+  const regexBox = field('[data-wb-regex]');
+  /** Whole word, or a pattern (regex). With a pattern, "whole word" does not apply. */
+  function setMatch(mode) {
+    matchMode = mode === 'regex' ? 'regex' : '';
+    if (regexBox) regexBox.checked = matchMode === 'regex';
+    if (whole) whole.disabled = matchMode === 'regex';
+  }
+  // Text that can only be a pattern: \d \p{..} \b, (?<! lookarounds, classes with a range or escape ([0-9], [\p{L}]),
+  // or counts ({2}). Plain bracketed text such as [sic] is not one.
+  const looksLikePattern = s => /\\[dDwWsSbBpP]|\(\?[<!=:]|\[[^\]\s]*(?:\\|\w-\w)[^\]\s]*\]|\{\d+(,\d*)?\}/.test(s);
+  const notFound = word => matchMode === 'regex' ? `Nothing in the book matches the pattern “${word}”.` : `No sentence in the book contains “${word}” as a word.`;
+  if (regexBox) regexBox.addEventListener('change', () => setMatch(regexBox.checked ? 'regex' : ''));
+  if (written) written.addEventListener('input', () => {
+    if (matchMode !== 'regex' && looksLikePattern(written.value)) {
+      setMatch('regex');
+      if (status) status.textContent = 'This looks like a pattern, so it is matched as one. Untick “pattern” to match it as plain text.';
+    }
+  });
 
   async function loadExamples(word) {
     if (!wb || !word) return [];
@@ -82,7 +100,7 @@
     const word = written.value.trim();
     if (!word) { status.textContent = 'Fill in "Written" first.'; return; }
     const list = await loadExamples(word);
-    if (!list.length) { showCount(); status.textContent = `No sentence in the book contains “${word}” as a word.`; return; }
+    if (!list.length) { showCount(); status.textContent = notFound(word); return; }
     const at = list.indexOf(text.value);
     const index = at >= 0 ? (at + direction + list.length) % list.length : (direction > 0 ? 0 : list.length - 1);
     examples.index = index;
@@ -103,7 +121,7 @@
   /** Puts words into the panel; with no paragraph at hand it looks for a sentence in the book. */
   async function load({source, para, shownSpoken, layerValue, label, autoHear, caseSensitive = false, wholeWord = true, match = ''}) {
     if (!wb) return;
-    matchMode = match === 'regex' ? 'regex' : '';
+    setMatch(match);
     caseFlag = caseSensitive ? 1 : 0;
     if (whole) whole.checked = wholeWord;
     written.value = source;
@@ -158,7 +176,7 @@
       status.textContent = 'Looking for sentences in the book…';
       const list = await loadExamples(word);
       if (list.length) { examples.index = 0; text.value = list[0]; status.textContent = ''; }
-      else status.textContent = `No sentence in the book contains “${word}” as a word.`;
+      else status.textContent = notFound(word);
       showCount();
     });
     // ----- find a spelling: the checker tries spellings for a pronunciation typed here -----
