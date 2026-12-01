@@ -486,7 +486,7 @@ final class PronunciationService
                 } else {
                     // the possessive a word rule took along: "Bajor's" spoken as "Bay-jor's"
                     $suffix = preg_match("/'[sS]\\z/", $matched) === 1 && mb_strtolower($matched) !== mb_strtolower((string) $rule['pattern']) ? "'s" : '';
-                    $out = (string) $rule['replacement'] . $suffix;
+                    $out = $suffix !== '' ? self::possessive((string) $rule['replacement']) : (string) $rule['replacement'];
                 }
                 $out = self::unglueMarkup($out, substr($text, max(0, $offset - 4), min(4, $offset)), substr($text, $pos, 4));
                 if ($out === $matched) { $pieces[] = self::plainPiece($matched, $offset); continue; }
@@ -499,6 +499,20 @@ final class PronunciationService
         }
         if ($pos < strlen($text)) $pieces[] = self::plainPiece(substr($text, $pos), $pos);
         return ['text' => implode('', array_column($pieces, 'out')), 'hits' => $hits, 'pieces' => $pieces];
+    }
+
+    /**
+     * The possessive of a rule's spoken form. Plain text just takes 's. Exact-sounds markup takes it inside, because
+     * Kokoro drops an 's written after the markup: [Bareil](/bəɹˈIl/) becomes [Bareil's](/bəɹˈIlz/), with "s" after a
+     * voiceless sound (Kirk's) and "ɪz" after a hissing one (Ross's), as English does.
+     */
+    public static function possessive(string $spoken): string
+    {
+        if (!preg_match('~^\[([^\]\n]+)\]\(/([^/\n]+)/\)$~u', $spoken, $m)) return $spoken . "'s";
+        $sounds = rtrim($m[2]);
+        $last = mb_substr((string) preg_replace('/[ˈˌː\s]+$/u', '', $sounds), -1);
+        $ending = in_array($last, ['s', 'z', 'ʃ', 'ʒ', 'ʧ', 'ʤ'], true) ? 'ɪz' : (in_array($last, ['p', 't', 'k', 'f', 'θ'], true) ? 's' : 'z');
+        return '[' . $m[1] . "'s](/" . $sounds . $ending . '/)';
     }
 
     /** Exact-sounds markup, [word](/sounds/). */

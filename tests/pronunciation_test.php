@@ -226,6 +226,12 @@ check('and letters before it too', $svc->apply('holodeck', $superholo, false)['t
 $word = $svc->withTemporary([], [['pattern' => 'Bareil', 'replacement' => '[Bareil](/bəɹˈIl/)']]);
 check('a whole word next to punctuation is left as it is', $svc->apply('Bareil, Bareil. (Bareil)', $word, false)['text'], '[Bareil](/bəɹˈIl/), [Bareil](/bəɹˈIl/). ([Bareil](/bəɹˈIl/))');
 check('text without markup is not touched', \App\Services\PronunciationService::unglueMarkup('holo-deck [sic]deck'), 'holo-deck [sic]deck');
+$names = $svc->withTemporary([], [
+    ['pattern' => 'Bareil', 'replacement' => '[Bareil](/bəɹˈIl/)'], ['pattern' => 'Kirk', 'replacement' => '[Kirk](/kˈɜɹk/)'],
+    ['pattern' => 'Ross', 'replacement' => '[Ross](/ɹˈɔs/)'], ['pattern' => 'Bajor', 'replacement' => 'Bay-jor'],
+]);
+check('a possessive goes inside sound markup, with the right ending', $svc->apply("Bareil's robe, Kirk's ship, Ross's plan, Bajor's moons", $names, false)['text'],
+    "[Bareil's](/bəɹˈIlz/) robe, [Kirk's](/kˈɜɹks/) ship, [Ross's](/ɹˈɔsɪz/) plan, Bay-jor's moons");
 check('typed markup is separated too', \App\Services\PronunciationService::unglueMarkup('the [holo](/hˈɑlO/)deck'), 'the [holo](/hˈɑlO/) deck');
 
 // a rule being tried in the sound test wins over saved rules, even arranged ones, so its change can be heard
