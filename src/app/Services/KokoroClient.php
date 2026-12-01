@@ -31,6 +31,8 @@ final class KokoroClient
         if ($text === '') throw new InvalidArgumentException('Enter some text to speak.');
         if (!self::validVoice($voice)) throw new InvalidArgumentException('That voice name is not valid.');
         if (!self::validSpeed($speed)) throw new InvalidArgumentException('Speed must be between 0.5 and 2.0.');
+        // text typed straight in (not through a rule) gets the same care: letters touching sound markup are lost otherwise
+        $text = PronunciationService::unglueMarkup($text);
         if (preg_match(Segmenter::PAUSE, $text)) return $this->withPauses($text, $voice, $speed);
         return $this->say($text, $voice, $speed);
     }

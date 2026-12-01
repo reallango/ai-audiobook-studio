@@ -488,6 +488,7 @@ final class PronunciationService
                     $suffix = preg_match("/'[sS]\\z/", $matched) === 1 && mb_strtolower($matched) !== mb_strtolower((string) $rule['pattern']) ? "'s" : '';
                     $out = (string) $rule['replacement'] . $suffix;
                 }
+                $out = self::unglueMarkup($out, substr($text, max(0, $offset - 4), min(4, $offset)), substr($text, $pos, 4));
                 if ($out === $matched) { $pieces[] = self::plainPiece($matched, $offset); continue; }
                 $hits[$rule['pattern']] = ($hits[$rule['pattern']] ?? 0) + 1;
                 $piece = ['src' => $matched, 'src_start' => $offset, 'out' => $out, 'kind' => 'rule', 'rule' => (string) $rule['pattern'],
@@ -498,6 +499,23 @@ final class PronunciationService
         }
         if ($pos < strlen($text)) $pieces[] = self::plainPiece(substr($text, $pos), $pos);
         return ['text' => implode('', array_column($pieces, 'out')), 'hits' => $hits, 'pieces' => $pieces];
+    }
+
+    /** Exact-sounds markup, [word](/sounds/). */
+    public const MARKUP = '\[[^\]\n]+\]\(\/[^\/\n]+\/\)';
+
+    /**
+     * Kokoro drops letters written right against exact-sounds markup: "[holo](/hˈɑlO/)deck" is read as "holo". So the
+     * markup is kept apart from them with a space, both inside a rule's own output and against the text around it
+     * ($before and $after: the characters next to the match). "holodeck" with an inside-words rule becomes "holo deck".
+     */
+    public static function unglueMarkup(string $out, string $before = '', string $after = ''): string
+    {
+        if (!preg_match('/' . self::MARKUP . '/u', $out)) return $out;
+        $out = (string) preg_replace(['/(' . self::MARKUP . ')(?=\p{L}|\p{N})/u', '/(?<=\p{L}|\p{N})(' . self::MARKUP . ')/u'], ['$1 ', ' $1'], $out);
+        if (preg_match('/' . self::MARKUP . '$/u', $out) && preg_match('/^[\p{L}\p{N}]/u', $after)) $out .= ' ';
+        if (preg_match('/^' . self::MARKUP . '/u', $out) && preg_match('/[\p{L}\p{N}]$/u', $before)) $out = ' ' . $out;
+        return $out;
     }
 
     /**

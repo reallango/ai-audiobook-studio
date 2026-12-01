@@ -218,6 +218,16 @@ $text = $svc->apply("The end.\n\n* * *\n\nMeanwhile, elsewhere.", $svc->effectiv
 $segs = \App\Services\Segmenter::split($text);
 check('a rule can insert a pause marker', [array_column($segs, 'text'), array_column($segs, 'gap_ms')], [['The end.', 'Meanwhile', ', elsewhere.'], [3000, 1000, \App\Services\Segmenter::GAP_PARAGRAPH_MS]]);
 
+// exact-sounds markup is kept apart from letters next to it (Kokoro drops letters that touch it)
+$holo = $svc->withTemporary([], [['pattern' => 'holo', 'replacement' => '[holo](/hˈɑlO/)', 'match_type' => 'anywhere']]);
+check('an inside-words rule with sound markup leaves the rest of the word apart', $svc->apply('the holodeck, a hologram', $holo, false)['text'], 'the [holo](/hˈɑlO/) deck, a [holo](/hˈɑlO/) gram');
+$superholo = $svc->withTemporary([], [['pattern' => 'deck', 'replacement' => '[deck](/dˈɛk/)', 'match_type' => 'anywhere']]);
+check('and letters before it too', $svc->apply('holodeck', $superholo, false)['text'], 'holo [deck](/dˈɛk/)');
+$word = $svc->withTemporary([], [['pattern' => 'Bareil', 'replacement' => '[Bareil](/bəɹˈIl/)']]);
+check('a whole word next to punctuation is left as it is', $svc->apply('Bareil, Bareil. (Bareil)', $word, false)['text'], '[Bareil](/bəɹˈIl/), [Bareil](/bəɹˈIl/). ([Bareil](/bəɹˈIl/))');
+check('text without markup is not touched', \App\Services\PronunciationService::unglueMarkup('holo-deck [sic]deck'), 'holo-deck [sic]deck');
+check('typed markup is separated too', \App\Services\PronunciationService::unglueMarkup('the [holo](/hˈɑlO/)deck'), 'the [holo](/hˈɑlO/) deck');
+
 // a rule being tried in the sound test wins over saved rules, even arranged ones, so its change can be heard
 $pdo->exec("INSERT INTO pronunciation_sets(id,name) VALUES('times','Times')");
 $svc->save('set', 'times', '(?<![\p{L}\p{N}])(\d{2})(\d{2})(?![\p{L}\p{N}])', '$1 $2', false, false, '', 'regex');
