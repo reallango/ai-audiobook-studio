@@ -218,6 +218,15 @@ $text = $svc->apply("The end.\n\n* * *\n\nMeanwhile, elsewhere.", $svc->effectiv
 $segs = \App\Services\Segmenter::split($text);
 check('a rule can insert a pause marker', [array_column($segs, 'text'), array_column($segs, 'gap_ms')], [['The end.', 'Meanwhile', ', elsewhere.'], [3000, 1000, \App\Services\Segmenter::GAP_PARAGRAPH_MS]]);
 
+// a rule being tried in the sound test wins over saved rules, even arranged ones, so its change can be heard
+$pdo->exec("INSERT INTO pronunciation_sets(id,name) VALUES('times','Times')");
+$svc->save('set', 'times', '(?<![\p{L}\p{N}])(\d{2})(\d{2})(?![\p{L}\p{N}])', '$1 $2', false, false, '', 'regex');
+$svc->move((int) $svc->rules('set', 'times')[0]['id'], 'top');                                   // arranged
+$saved = $svc->effective(null, null, ['times']);
+check('the saved year rule splits 0630 on its own', $svc->apply('at 0630 hours', $saved, false)['text'], 'at 06 30 hours');
+$tried = $svc->withTemporary($saved, [['pattern' => '(?<![\p{L}\p{N}])0(\d)(\d{2})(?![\p{L}\p{N}])', 'replacement' => 'oh $1 $2', 'match_type' => 'regex']]);
+check('the rule being tried comes first', $svc->apply('at 0630 hours', $tried, false)['text'], 'at oh 6 30 hours');
+
 @unlink($db);
 echo $failures === 0 ? "\nall passed\n" : "\n$failures failed\n";
 exit($failures === 0 ? 0 : 1);

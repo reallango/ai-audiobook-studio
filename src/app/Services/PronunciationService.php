@@ -39,6 +39,10 @@ final class PronunciationService
     {
         $rules = array_values($rules);
         usort($rules, static function (array $a, array $b): int {
+            // a rule being tried in the sound test comes first: hearing it is the point of trying it
+            $ta = ($a['layer'] ?? '') === 'temp';
+            $tb = ($b['layer'] ?? '') === 'temp';
+            if ($ta !== $tb) return $ta ? -1 : 1;
             $pa = (int) ($a['position'] ?? 0);
             $pb = (int) ($b['position'] ?? 0);
             if (($pa > 0) !== ($pb > 0)) return $pa > 0 ? -1 : 1;
