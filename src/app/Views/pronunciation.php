@@ -131,12 +131,12 @@ if ($layer === 'set' && $currentSet) {
       </section>
 
       <div class="table-box">
-        <table class="table" data-rules>
+        <table class="table" data-rules data-reorder="<?= e(base_url('rulesets')) ?>" data-token="<?= e(\App\Core\Csrf::token()) ?>" data-layer="<?= e($layer) ?>" data-ref="<?= e($ref) ?>">
           <thead><tr><th>Written</th><th>Spoken</th><th>Matches</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
           <?php foreach ($rules as $r): $off = (int) $r['enabled'] !== 1; ?>
-            <tr id="rule-<?= (int) $r['id'] ?>" class="<?= $off ? 'is-off' : '' ?>" data-text="<?= e(mb_strtolower($r['pattern'] . ' ' . $r['replacement'] . ' ' . $r['note'])) ?>">
-              <td><strong><?= e((string) $r['pattern']) ?></strong><?= $r['note'] !== '' ? '<br><span class="quiet">' . e((string) $r['note']) . '</span>' : '' ?></td>
+            <tr id="rule-<?= (int) $r['id'] ?>" class="<?= $off ? 'is-off' : '' ?>" data-rule-id="<?= (int) $r['id'] ?>" data-text="<?= e(mb_strtolower($r['pattern'] . ' ' . $r['replacement'] . ' ' . $r['note'])) ?>">
+              <td><button type="button" class="drag-handle" data-drag aria-label="Drag to reorder <?= e((string) $r['pattern']) ?>" title="Drag to change the order"><svg aria-hidden="true" width="12" height="16" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="8" r="1.5"/><circle cx="9" cy="8" r="1.5"/><circle cx="3" cy="13" r="1.5"/><circle cx="9" cy="13" r="1.5"/></svg></button><strong><?= e((string) $r['pattern']) ?></strong><?= $r['note'] !== '' ? '<br><span class="quiet">' . e((string) $r['note']) . '</span>' : '' ?></td>
               <td><?= $r['replacement'] === '' ? '<em class="quiet">says nothing</em>' : e((string) $r['replacement']) ?></td>
               <td class="quiet"><?= e($matchLabel($r)) ?><?= (int) $r['case_sensitive'] ? ', capitals' : '' ?><?= $off ? ' · switched off' : '' ?></td>
               <td style="text-align: right; white-space: nowrap">
@@ -145,7 +145,7 @@ if ($layer === 'set' && $currentSet) {
                   <summary class="btn-icon btn-sm" aria-label="More for <?= e((string) $r['pattern']) ?>"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
                   <div class="row-menu-pop">
                     <button type="button" class="link-button" data-edit-rule data-id="<?= (int) $r['id'] ?>" data-written="<?= e((string) $r['pattern']) ?>" data-spoken="<?= e((string) $r['replacement']) ?>" data-note="<?= e((string) $r['note']) ?>" data-case="<?= (int) $r['case_sensitive'] ?>" data-match="<?= e(PronunciationService::typeOf($r)) ?>">Edit</button>
-                    <?php foreach (['top' => 'Move to the top', 'up' => 'Move up', 'down' => 'Move down'] as $how => $tip): ?>
+                    <?php foreach (['top' => 'Move to the top', 'up' => 'Move up', 'down' => 'Move down', 'bottom' => 'Move to the bottom'] as $how => $tip): ?>
                       <form method="post" action="<?= e(base_url('rulesets')) ?>"><?= $hidden() ?><input type="hidden" name="action" value="move_rule"><input type="hidden" name="id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="how" value="<?= $how ?>"><button type="submit" class="link-button"><?= $tip ?></button></form>
                     <?php endforeach; ?>
                     <form method="post" action="<?= e(base_url('rulesets')) ?>"><?= $hidden() ?><input type="hidden" name="action" value="toggle_rule"><input type="hidden" name="id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="enabled" value="<?= $off ? '1' : '0' ?>"><button type="submit" class="link-button"><?= $off ? 'Switch on' : 'Switch off' ?></button></form>

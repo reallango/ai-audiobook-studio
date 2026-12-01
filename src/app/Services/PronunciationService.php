@@ -63,7 +63,7 @@ final class PronunciationService
         $at = null;
         foreach ($list as $i => $r) if ((int) $r['id'] === $ruleId) $at = $i;
         if ($at === null) return;
-        $to = match ($how) { 'up' => max(0, $at - 1), 'down' => min(count($list) - 1, $at + 1), 'top' => 0, default => throw new InvalidArgumentException('Unknown move.') };
+        $to = match ($how) { 'up' => max(0, $at - 1), 'down' => min(count($list) - 1, $at + 1), 'top' => 0, 'bottom' => count($list) - 1, default => throw new InvalidArgumentException('Unknown move.') };
         if ($to === $at && (int) $list[$at]['position'] > 0) return;
         $moved = array_splice($list, $at, 1);
         array_splice($list, $to, 0, $moved);
@@ -71,6 +71,27 @@ final class PronunciationService
         $db->beginTransaction();
         $u = $db->prepare('UPDATE pronunciation_rules SET position=:p WHERE id=:id');
         foreach ($list as $i => $r) $u->execute(['p' => $i + 1, 'id' => (int) $r['id']]);
+        $db->commit();
+    }
+
+    /**
+     * Saves a layer's order as given (drag and drop). Ids that are not this layer's are ignored, and any of its rules
+     * left out keep their place after the given ones, so a stale page cannot lose a rule.
+     * @param list<int> $ids
+     */
+    public function reorder(string $scope, string $ref, array $ids): void
+    {
+        $list = $this->rules($scope, $ref);
+        $byId = [];
+        foreach ($list as $r) $byId[(int) $r['id']] = $r;
+        $ordered = [];
+        foreach ($ids as $id) if (isset($byId[(int) $id]) && !isset($ordered[(int) $id])) $ordered[(int) $id] = true;
+        foreach ($list as $r) $ordered[(int) $r['id']] ??= true;
+        $db = $this->db();
+        $db->beginTransaction();
+        $u = $db->prepare('UPDATE pronunciation_rules SET position=:p WHERE id=:id');
+        $i = 0;
+        foreach (array_keys($ordered) as $id) $u->execute(['p' => ++$i, 'id' => $id]);
         $db->commit();
     }
 

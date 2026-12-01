@@ -170,6 +170,13 @@ $rxId = (int) array_column($svc->rules('set', 'ord'), 'id', 'pattern')['\bDeep\b
 check('a pattern rule is tried after plain text rules until arranged', array_column($svc->rules('set', 'ord'), 'pattern')[2], '\bDeep\b');
 $svc->move($rxId, 'top');
 check('an arranged pattern rule can go first', $applyOrd('Deep Space'), 'rx Space');
+$svc->move($rxId, 'bottom');
+check('a rule can be moved to the bottom', array_column($svc->rules('set', 'ord'), 'pattern'), ['Deep Space', 'Deep', '\bDeep\b']);
+$byPattern = array_column($svc->rules('set', 'ord'), 'id', 'pattern');
+$svc->reorder('set', 'ord', [(int) $byPattern['\bDeep\b'], (int) $byPattern['Deep'], (int) $byPattern['Deep Space']]);
+check('drag and drop saves the order as given', [array_column($svc->rules('set', 'ord'), 'pattern'), $applyOrd('Deep Space')], [['\bDeep\b', 'Deep', 'Deep Space'], 'rx Space']);
+$svc->reorder('set', 'ord', [(int) $byPattern['Deep Space'], 999999]);
+check('a stale or partial list cannot lose a rule or take one from elsewhere', array_column($svc->rules('set', 'ord'), 'pattern'), ['Deep Space', '\bDeep\b', 'Deep']);
 
 // review fixes: quotes, Roman numerals, capitals-only differences, possessives, unsafe patterns, \$
 $fresh = static fn (array $rules): array => $svc->withTemporary([], $rules);

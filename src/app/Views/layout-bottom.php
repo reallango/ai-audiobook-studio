@@ -1,6 +1,8 @@
 </main>
 <footer>Audiobook Studio <?= e(trim((string) @file_get_contents(APP_ROOT . '/VERSION'))) ?></footer>
 <script src="<?= e(base_url('assets/js/activity.js')) ?>" defer></script>
+<script src="<?= e(base_url('assets/js/row-menu.js')) ?>" defer></script>
+<script src="<?= e(base_url('assets/js/rule-order.js')) ?>" defer></script>
 <script>
 // Theme: System, Light or Dark, remembered in this browser. The head script applies it before the page is drawn.
 (function () {

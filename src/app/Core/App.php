@@ -83,6 +83,12 @@ final class App
                         break;
                     case 'move_rule':
                         $svc->move((int) ($_POST['id'] ?? 0), (string) ($_POST['how'] ?? ''));
+                        $anchor = 'rule-' . (int) ($_POST['id'] ?? 0);           // back to the rule that moved, not the top
+                        break;
+                    case 'reorder_rules':
+                        $ids = array_map('intval', array_filter(explode(',', (string) ($_POST['ids'] ?? '')), 'is_numeric'));
+                        $svc->reorder($layer, $ref, $ids);
+                        if (($_POST['ajax'] ?? '') === '1') { self::json(['ok' => true]); exit; }
                         break;
                     case 'reset_order':
                         $svc->resetOrder($layer, $ref);
@@ -131,10 +137,16 @@ final class App
                         throw new \InvalidArgumentException('Unknown action.');
                 }
             } catch (Throwable $error) {
+                if (($_POST['ajax'] ?? '') === '1') { self::json(['ok' => false, 'message' => self::userMessage($error)], 422); exit; }
                 self::flash('error', self::userMessage($error));
             }
-            if (($_POST['return'] ?? '') === 'pronounce' && $layer === 'project') self::redirect('pronounce', ['id' => $ref, 'tab' => (string) ($_POST['tab'] ?? 'rules')]);
-            self::redirect('rulesets', $back);
+            $fragment = ($anchor ?? '') !== '' ? '#' . $anchor : '';
+            if (($_POST['return'] ?? '') === 'pronounce' && $layer === 'project') {
+                header('Location: ' . base_url('pronounce', ['id' => $ref, 'tab' => (string) ($_POST['tab'] ?? 'rules')]) . $fragment, true, 303);
+                exit;
+            }
+            header('Location: ' . base_url('rulesets', $back) . $fragment, true, 303);
+            exit;
         }
 
         $currentSet = $layer === 'set' && $ref !== '' ? $svc->set($ref) : null;

@@ -461,3 +461,16 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, tex
 .left-out a:not(.btn) { color: inherit; font-weight: 600; }
 .left-out .quiet { color: inherit; opacity: .8; }
 .left-out form { margin: 0; }
+
+/* row menus float above the page (row-menu.js places them), so they never stretch a table's scroll box */
+.row-menu-pop.is-floating { position: fixed; right: auto; z-index: 60; overflow-y: auto; }
+
+/* rule order: drag a row by its grip */
+.drag-handle { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 28px; margin: -4px 6px -4px -6px; padding: 0;
+  vertical-align: middle; background: none; border: 0; border-radius: 6px; color: var(--ink-3, var(--ink-2)); cursor: grab; touch-action: none; }
+.drag-handle:hover, .drag-handle:focus-visible { color: var(--ink); background: var(--hover-2); }
+table.is-sorting, table.is-sorting * { cursor: grabbing !important; user-select: none; }
+tr.is-dragging { background: var(--blue-wash); outline: 2px solid var(--blue); outline-offset: -2px; }
+tr.is-dragging td { opacity: .9; }
+.rule-order-status:empty { display: none; }
+.rule-order-status { margin: 8px 0 0; font-size: 13px; }
